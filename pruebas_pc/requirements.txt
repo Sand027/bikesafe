@@ -1,0 +1,2 @@
+# Para las pruebas en la PC (pruebas_pc/): cifrado AES igual al de la placa
+cryptography>=42

@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Instalar dependencias de prueba
+        run: pip install -r pruebas_pc/requirements.txt
       - name: ESP32 (máquina de estados, HAL, firma)
         working-directory: pruebas_pc
         run: python test_esp32.py

@@ -15,6 +15,7 @@
    ```
 3. Corre las pruebas en tu computadora (no necesitas las placas):
    ```bash
+   pip install -r pruebas_pc/requirements.txt
    cd pruebas_pc
    python test_esp32.py && python test_cam.py && python test_telegram.py
    ```
