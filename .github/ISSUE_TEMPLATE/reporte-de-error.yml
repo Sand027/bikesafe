@@ -1,0 +1,30 @@
+name: 🐛 Reporte de error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Describe el error y qué esperabas que pasara.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: "1. Armé con la tarjeta\n2. Moví la bici\n3. ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: parte
+    attributes:
+      label: ¿En qué parte?
+      options: [Firmware ESP32, Cámara Freenove, Servidor / IA, Dashboard / Firebase, Bot de Telegram, Carcasa 3D, Documentación]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Mensajes de la consola (sin claves)
+      render: text

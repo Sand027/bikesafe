@@ -1,0 +1,25 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pruebas:
+    name: Firmware simulado (sin placas)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: ESP32 (máquina de estados, HAL, firma)
+        working-directory: pruebas_pc
+        run: python test_esp32.py
+      - name: Cámara Freenove (bot, fotos cifradas)
+        working-directory: pruebas_pc
+        run: python test_cam.py
+      - name: Cliente de Telegram
+        working-directory: pruebas_pc
+        run: python test_telegram.py
