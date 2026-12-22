@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Prueba cómo BikeSafe detecta movimiento, activa la alarma y se desarma con RFID.">
+<title>BikeSafe · Demo de la alarma</title>
+<link rel="icon" href="bikesafe.png">
+<link rel="stylesheet" href="estilo.css">
+<script src="simulador.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="marca" href="./"><img src="bikesafe.png" alt="" width="44" height="44">BikeSafe</a>
+  <nav aria-label="Enlaces del proyecto"><a href="https://github.com/Sand027/bikesafe/tree/revision/bikesafe">Código y montaje</a></nav>
+</header>
+<main>
+  <section class="presentacion">
+    <div class="intro">
+      <p class="modo">Demostración con datos simulados</p>
+      <h1>La alarma de tu bici, paso a paso</h1>
+      <p>BikeSafe lee el movimiento del cuadro. Si detecta varios movimientos seguidos, activa la sirena y envía un aviso al dueño.</p>
+      <a class="video" href="https://youtu.be/apiuT5FEq6o">Ver el prototipo en acción ↗</a>
+    </div>
+    <figure><img src="prototipo.jpg" alt="Prototipo de BikeSafe instalado en el cuadro de una bicicleta" width="300" height="380"><figcaption>Prototipo instalado en el cuadro</figcaption></figure>
+  </section>
+  <section class="prueba" aria-label="Simulador de la alarma">
+    <div class="control">
+      <h2>Prueba un incidente</h2>
+      <div id="estado" class="estado" data-estado="vigilando" role="status">Vigilando</div>
+      <dl><div><dt>Sirena</dt><dd id="sirena">Apagada</dd></div><div><dt>Cámara</dt><dd id="camara">Abierta</dd></div></dl>
+      <div class="acciones"><button id="movimiento">Simular movimiento</button><button id="silenciar">Silenciar</button><button id="tarjeta">Acercar tarjeta RFID</button></div>
+      <p id="guia">Simula movimiento varias veces para activar la alarma.</p>
+    </div>
+    <div class="registro">
+      <h2>Registro de la prueba</h2>
+      <ol id="eventos" aria-live="polite" aria-relevant="additions"></ol>
+      <button id="reiniciar">Reiniciar prueba</button>
+    </div>
+  </section>
+</main>
+<footer>Oscar Sandoval y Diego Talamantes · TecNM León</footer>
+</body>
+</html>
