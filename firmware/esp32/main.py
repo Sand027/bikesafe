@@ -259,6 +259,8 @@ class BikeSafe:
             self.red.publicar(b"bikesafe/estado", nuevo, True)
         if anterior != nuevo:
             self._evento("estado", "{} -> {}".format(anterior, nuevo), origen)
+            if self.red and anterior is not None:
+                self._publicar_sensores()
 
     def _evento(self, tipo, detalle, origen=""):
         """Todo lo importante queda en el historial (Firebase)."""
@@ -407,6 +409,8 @@ class BikeSafe:
             except OSError:
                 pass
         self._toques = []
+        self._ultimo_toque_ms = None
+        self._personas_ia = []
         self._inclinada_desde = None
         self._tapa_abierta_desde = None
         self._poner_estado(VIGILANDO, origen)
@@ -555,6 +559,9 @@ class BikeSafe:
             conf = float(datos.get("conf", 0))
         except (ValueError, TypeError, AttributeError):
             print("IA: mensaje raro:", texto)
+            return
+        # Las fotos de una alarma ya atendida no son un incidente nuevo.
+        if datos.get("nivel") == "ROBO":
             return
         self._ultima_ia = (clase, conf)
         print("IA dice: {} {:.0f}%".format(clase, conf * 100))

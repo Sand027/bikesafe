@@ -301,6 +301,10 @@ class Fotografo:
         las ultimas FOTOS_GUARDADAS (va encimando las mas viejas)."""
         nombre = "foto_{}.jpg".format(self._numero % cfg.FOTOS_GUARDADAS)
         self._numero += 1
+        # No adjuntar una imagen nueva a un aviso anterior al reciclar el nombre.
+        for i, (archivo, texto) in enumerate(self._pendientes):
+            if archivo == nombre:
+                self._pendientes[i] = (None, texto + " (sin foto)")
         try:
             with open(nombre, "wb") as f:
                 f.write(jpg)
@@ -406,7 +410,12 @@ class Fotografo:
             except Exception as e:
                 sys.print_exception(e)
                 self.responder("ERR|FOTO|sin internet")
-        if cfg.USAR_TELEGRAM and nombre:
+        if not nombre:
+            self.responder("ERR|FOTO|no se pudo guardar la foto")
+            if cfg.USAR_TELEGRAM:
+                self._guardar_pendiente(None, pie + " (sin foto)")
+            return
+        if cfg.USAR_TELEGRAM:
             self._guardar_pendiente(nombre, pie)
         self.responder("OK|FOTO|guardada como {}".format(nombre))
 
@@ -450,13 +459,21 @@ class Fotografo:
             while self._pendientes:
                 archivo, texto = self._pendientes[0]
                 if archivo:
-                    with open(archivo, "rb") as f:
-                        jpg = f.read()
-                    telegram.enviar_foto(cfg.TELEGRAM_TOKEN,
-                                         cfg.TELEGRAM_CHAT_ID, jpg, texto)
+                    try:
+                        with open(archivo, "rb") as f:
+                            jpg = f.read()
+                    except OSError:
+                        # Un archivo perdido no debe bloquear toda la cola.
+                        archivo, texto = None, texto + " (sin foto)"
+                        self._pendientes[0] = (archivo, texto)
+                if archivo:
+                    enviado = telegram.enviar_foto(
+                        cfg.TELEGRAM_TOKEN, cfg.TELEGRAM_CHAT_ID, jpg, texto)
                 else:
-                    telegram.enviar_mensaje(cfg.TELEGRAM_TOKEN,
-                                            cfg.TELEGRAM_CHAT_ID, texto)
+                    enviado = telegram.enviar_mensaje(
+                        cfg.TELEGRAM_TOKEN, cfg.TELEGRAM_CHAT_ID, texto)
+                if not enviado:
+                    return
                 self._pendientes.pop(0)
                 gc.collect()
         except Exception as e:

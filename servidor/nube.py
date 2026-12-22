@@ -24,7 +24,7 @@
 #                           cmd, uid, nombre, estado, creado, enviado
 #       /estado/actual      ultimo valor de todo (el dashboard lo escucha)
 #
-# Los ids se ordenan solos por fecha: 20261125T183055123
+# Firestore genera el ID de cada registro. El panel ordena por ts.
 # Si no esta la llave de Firebase (serviceAccountKey.json) se guarda lo
 # mismo en archivos .jsonl dentro de la carpeta registros/.
 
@@ -37,10 +37,6 @@ from datetime import datetime, timezone
 
 def _ahora():
     return datetime.now(timezone.utc)
-
-
-def _id(ts):
-    return ts.strftime("%Y%m%dT%H%M%S%f")[:-3]
 
 
 class Nube:
@@ -79,7 +75,7 @@ class Nube:
         datos = dict(datos, ts=ts)
         try:
             if self.db:
-                self.raiz.collection(coleccion).document(_id(ts)).set(datos)
+                self.raiz.collection(coleccion).document().set(datos)
                 return
         except Exception as e:
             print("[nube] Firestore fallo ({}), guardo local: {}".format(
@@ -156,7 +152,7 @@ class Nube:
         return True
 
     def marcar_comando(self, doc_id, estado, nota=""):
-        """pendiente -> enviado / rechazado / caducado (el dashboard lo
+        """pendiente -> enviado / rechazado / caducado / fallido (el dashboard lo
         ve cambiar en vivo)."""
         if not self.db:
             return

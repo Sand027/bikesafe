@@ -98,6 +98,7 @@ class Servidor:
                         "luz": None}
         self.info_foto = {"nivel": "?", "motivo": "", "n": 0}
         self._ultima_lectura = 0.0
+        self._ultimo_estado_panel = None
         self._contador = 0
         self._turno = threading.Lock()
         self._vistos = set()                     # comandos ya atendidos
@@ -120,7 +121,7 @@ class Servidor:
             contador = self._contador
         if cfg.MQTT_CLAVE:
             texto = firma.firmar(cfg.MQTT_CLAVE, texto, contador)
-        self.cliente.publish(topico, texto)
+        return self.cliente.publish(topico, texto).rc == mqtt.MQTT_ERR_SUCCESS
 
     @staticmethod
     def _descifrar(datos, que):
@@ -187,10 +188,13 @@ class Servidor:
 
     def _guardar_lectura_si_toca(self):
         ahora = time.time()
-        if ahora - self._ultima_lectura < cfg.GUARDAR_LECTURA_CADA_S:
+        panel = tuple(self.lectura.get(k) for k in ("estado", "obturador", "tapa", "lazo"))
+        if ahora - self._ultima_lectura >= cfg.GUARDAR_LECTURA_CADA_S:
+            self._ultima_lectura = ahora
+            self.nube.guardar_lectura(dict(self.lectura))
+        elif panel == self._ultimo_estado_panel:
             return
-        self._ultima_lectura = ahora
-        self.nube.guardar_lectura(dict(self.lectura))
+        self._ultimo_estado_panel = panel
         self.nube.actualizar_estado(dict(self.lectura, conexion="online"))
 
     # ---------- foto + IA ----------
@@ -211,8 +215,12 @@ class Servidor:
             "n": self.info_foto.get("n", 0)}))
 
         marcada = self.detector.dibujar(img, res)
-        nombre = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + res.clase + ".jpg"
-        cv2.imwrite(os.path.join(cfg.CARPETA_CAPTURAS, nombre), marcada)
+        nombre = datetime.now().strftime("%Y%m%d_%H%M%S_%f") + "_" + res.clase + ".jpg"
+        try:
+            if not cv2.imwrite(os.path.join(cfg.CARPETA_CAPTURAS, nombre), marcada):
+                print("[foto] No se pudo guardar", nombre)
+        except cv2.error as error:
+            print("[foto] Falló la copia local:", error)
         ok, chico = cv2.imencode(".jpg", cv2.resize(marcada, (240, 180)),
                                  [cv2.IMWRITE_JPEG_QUALITY, 70])
         self.nube.guardar_evento_ia(res, nivel, motivo,
@@ -240,10 +248,17 @@ class Servidor:
                                          "llego {:.0f} s tarde".format(edad))
                 return
         topico, texto = COMANDOS[cmd]
-        self.publicar_firmado(topico, texto)
+        try:
+            aceptado = self.publicar_firmado(topico, texto)
+        except (OSError, RuntimeError, ValueError) as error:
+            print("[mqtt] No se pudo publicar el comando:", error)
+            aceptado = False
+        if not aceptado:
+            self.nube.marcar_comando(doc_id, "fallido", "MQTT no aceptó el envío")
+            return
         print("[{}] Dashboard ({}) pide '{}' -> {}".format(hora(), quien, cmd,
                                                          topico))
-        self.nube.marcar_comando(doc_id, "enviado", "a la ESP32 por MQTT")
+        self.nube.marcar_comando(doc_id, "enviado", "Aceptado por el cliente MQTT. Sin confirmación de la placa.")
         self.nube.guardar_evento("comando", cmd, "dashboard: " + quien,
                                  self.lectura["estado"])
 

@@ -92,6 +92,10 @@ check(app.estado=="ALARMA","3a tarjeta ajena en 1 min = ALARMA")
 cmd_tg("silenciar"); correr(100)
 check(app.estado=="VIGILANDO","silenciar -> sigue VIGILANDO")
 
+app._resultado_ia(json.dumps({"nivel":"ROBO", "clase":"persona", "conf":0.99}), Reloj.ms)
+check(app.estado == "VIGILANDO" and not app._personas_ia,
+      "una foto tardia de la alarma silenciada no cuenta como otro incidente")
+
 print("== Un toque (nivel 1)")
 salida(); app._ultima_foto_ms-=30000; machine.I2C.lectura=(0.3,0.0,1.0); correr(60); machine.I2C.lectura=(0.0,0.0,1.0); correr(500)
 s=salida()

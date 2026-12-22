@@ -1,7 +1,7 @@
 # ============================================
 # Proyecto:  BikeSafe - Sistema de vigilancia y alarma para bicicletas
 # Archivo:   pruebas_pc/test_cam.py
-# Objetivo:  Pruebas del firmware de la Freenove y su bot (21 casos)
+# Objetivo:  Pruebas del firmware de la Freenove y su bot
 # Equipo:    Oscar Sandoval Cabrera (23240457),
 #            Diego Josue Talamantes Santiago (23240355)
 # Materia:   Sistemas Programables - ISC TecNM Leon
@@ -84,5 +84,48 @@ uart.entrada += "FOTO|ROBO|Forcejeo continuo\n".encode(); correr(100)
 check(len(f._pendientes)==1,"guarda la alerta pendiente")
 telegram.FALLA[0]=False; network.WLAN.conectado=True; correr(16000)
 check(any(l[0]=="foto" and "Forcejeo" in l[1] for l in telegram.LLAMADAS) and not f._pendientes,"al volver el internet la manda")
+print("== Rechazo de Telegram y errores de almacenamiento")
+def reintentar():
+    f._reenviar_pendientes(f._reintento_ms + 16000)
+
+enviar = telegram.enviar_mensaje
+telegram.enviar_mensaje = lambda *args: False
+f._guardar_pendiente(None, "aviso")
+reintentar()
+check(f._pendientes == [(None, "aviso")], "un rechazo conserva el aviso")
+telegram.enviar_mensaje = enviar
+reintentar()
+check(not f._pendientes, "se retira el aviso confirmado")
+
+foto = telegram.enviar_foto
+telegram.enviar_foto = lambda *args: False
+archivo = f._guardar(b"imagen")
+f._guardar_pendiente(archivo, "robo")
+reintentar()
+check(f._pendientes == [(archivo, "robo")], "un rechazo conserva la foto")
+telegram.enviar_foto = foto
+os.remove(archivo)
+f._guardar_pendiente(None, "otro")
+reintentar()
+check(not f._pendientes and [x[1] for x in telegram.LLAMADAS[-2:]] ==
+      ["robo (sin foto)", "otro"], "una foto perdida no bloquea la cola")
+
+anterior = f._guardar(b"primera")
+f._guardar_pendiente(anterior, "anterior")
+f._numero += M.cfg.FOTOS_GUARDADAS - 1
+nuevo = f._guardar(b"segunda")
+check(nuevo == anterior and f._pendientes == [(None, "anterior (sin foto)")],
+      "no mezcla una imagen nueva con una alerta vieja")
+reintentar()
+
+network.WLAN.conectado = False
+resp()
+f._guardar = lambda jpg: None
+f.tomar_y_enviar("ROBO", "prueba")
+r = resp()
+check(any(x.startswith("ERR|FOTO|") for x in r) and
+      not any(x.startswith("OK|FOTO|") for x in r), "no confirma una escritura fallida")
+check(len(f._pendientes) == 1 and f._pendientes[0][0] is None and
+      "prueba" in f._pendientes[0][1], "conserva el texto sin disco ni red")
 print("\nRESULTADO: {} OK, {} fallas".format(ok,fallas))
 sys.exit(1 if fallas else 0)
