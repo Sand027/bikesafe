@@ -66,3 +66,4 @@ CARPETA_REGISTROS = os.path.join(AQUI, "registros")
 # Un comando mas viejo que esto se descarta (por si el servidor estuvo
 # apagado y alguien pico "Abrir" hace una hora).
 COMANDO_CADUCA_S = 60
+CONFIRMAR_COMANDOS = True  # poner False temporalmente si la ESP32 usa el firmware anterior

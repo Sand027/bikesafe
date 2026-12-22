@@ -44,6 +44,7 @@
 import gc
 import sys
 import json
+import os
 import time
 import socket
 import network
@@ -188,7 +189,7 @@ class Fotografo:
         self._bot_desde = 0
         self._confirmar_hasta = None   # esperando "Si, desarmar"
         self._intrusos = []            # chats ajenos que ya se reportaron
-        self._pendientes = []          # alertas que no salieron por falta de internet
+        self._revision_cola, self._pendientes = self._cargar_pendientes()
         self._reintento_ms = 0
         self._sin_internet = False
         self._wdt = None
@@ -302,9 +303,12 @@ class Fotografo:
         nombre = "foto_{}.jpg".format(self._numero % cfg.FOTOS_GUARDADAS)
         self._numero += 1
         # No adjuntar una imagen nueva a un aviso anterior al reciclar el nombre.
-        for i, (archivo, texto) in enumerate(self._pendientes):
-            if archivo == nombre:
-                self._pendientes[i] = (None, texto + " (sin foto)")
+        cola = [(None, texto + " (sin foto)") if archivo == nombre else (archivo, texto)
+                for archivo, texto in self._pendientes]
+        if cola != self._pendientes:
+            if not self._persistir_pendientes(cola):
+                return None
+            self._pendientes = cola
         try:
             with open(nombre, "wb") as f:
                 f.write(jpg)
@@ -405,8 +409,7 @@ class Fotografo:
                                         cfg.TELEGRAM_CHAT_ID, jpg, pie):
                     self.responder("OK|FOTO|telegram")
                     return
-                self.responder("ERR|FOTO|Telegram la rechazo (token/chat)")
-                return
+                self.responder("ERR|FOTO|Telegram la rechazo")
             except Exception as e:
                 sys.print_exception(e)
                 self.responder("ERR|FOTO|sin internet")
@@ -431,6 +434,8 @@ class Fotografo:
             bien = telegram.enviar_mensaje(cfg.TELEGRAM_TOKEN,
                                            cfg.TELEGRAM_CHAT_ID, texto,
                                            botones)
+            if not bien:
+                self._guardar_pendiente(None, texto)
             self.responder("OK|MSG|telegram" if bien
                            else "ERR|MSG|Telegram lo rechazo")
         except Exception as e:
@@ -439,11 +444,42 @@ class Fotografo:
             self.responder("ERR|MSG|sin internet")
 
     # ---------- alertas guardadas cuando no hay internet ----------
+    def _cargar_pendientes(self):
+        mejor = (0, [])
+        for i in range(2):
+            try:
+                with open("alertas_{}.json".format(i)) as f:
+                    revision, cola = json.load(f)
+                if type(revision) is not int or revision <= mejor[0] or type(cola) is not list:
+                    continue
+                fotos = {"foto_{}.jpg".format(j) for j in range(cfg.FOTOS_GUARDADAS)}
+                if all(type(fila) is list and len(fila) == 2 and
+                       (fila[0] is None or (type(fila[0]) is str and fila[0] in fotos))
+                       and type(fila[1]) is str for fila in cola):
+                    mejor = (revision, [tuple(fila) for fila in cola[-cfg.FOTOS_GUARDADAS:]])
+            except (OSError, ValueError, TypeError):
+                pass
+        return mejor
+
+    def _persistir_pendientes(self, cola):
+        revision = self._revision_cola + 1
+        destino = "alertas_{}.json".format(revision % 2)
+        try:
+            with open("alertas.tmp", "w") as f:
+                json.dump([revision, cola], f)
+            if destino in os.listdir():
+                os.remove(destino)
+            os.rename("alertas.tmp", destino)
+        except OSError as e:
+            print("No pude guardar la cola de alertas:", e)
+            return False
+        self._revision_cola = revision
+        return True
+
     def _guardar_pendiente(self, archivo, texto):
-        self._pendientes.append((archivo, texto))
-        # Las fotos se van encimando, asi que no guardamos mas que esas
-        if len(self._pendientes) > cfg.FOTOS_GUARDADAS:
-            self._pendientes = self._pendientes[-cfg.FOTOS_GUARDADAS:]
+        cola = (self._pendientes + [(archivo, texto)])[-cfg.FOTOS_GUARDADAS:]
+        self._persistir_pendientes(cola)
+        self._pendientes = cola
 
     def _reenviar_pendientes(self, ahora):
         if not self._pendientes or not self.wlan.isconnected():
@@ -451,11 +487,7 @@ class Fotografo:
         if time.ticks_diff(ahora, self._reintento_ms) < 15000:
             return
         self._reintento_ms = ahora
-        total = len(self._pendientes)
         try:
-            telegram.enviar_mensaje(
-                cfg.TELEGRAM_TOKEN, cfg.TELEGRAM_CHAT_ID,
-                "Volvio el internet. Te mando {} alerta(s) guardada(s):".format(total))
             while self._pendientes:
                 archivo, texto = self._pendientes[0]
                 if archivo:
@@ -463,9 +495,7 @@ class Fotografo:
                         with open(archivo, "rb") as f:
                             jpg = f.read()
                     except OSError:
-                        # Un archivo perdido no debe bloquear toda la cola.
                         archivo, texto = None, texto + " (sin foto)"
-                        self._pendientes[0] = (archivo, texto)
                 if archivo:
                     enviado = telegram.enviar_foto(
                         cfg.TELEGRAM_TOKEN, cfg.TELEGRAM_CHAT_ID, jpg, texto)
@@ -474,8 +504,12 @@ class Fotografo:
                         cfg.TELEGRAM_TOKEN, cfg.TELEGRAM_CHAT_ID, texto)
                 if not enviado:
                     return
-                self._pendientes.pop(0)
+                cola = self._pendientes[1:]
+                guardado = self._persistir_pendientes(cola)
+                self._pendientes = cola
                 gc.collect()
+                if not guardado:
+                    return
         except Exception as e:
             print("Pendientes: aun no se pudieron mandar:", e)
 

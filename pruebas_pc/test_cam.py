@@ -127,5 +127,16 @@ check(any(x.startswith("ERR|FOTO|") for x in r) and
       not any(x.startswith("OK|FOTO|") for x in r), "no confirma una escritura fallida")
 check(len(f._pendientes) == 1 and f._pendientes[0][0] is None and
       "prueba" in f._pendientes[0][1], "conserva el texto sin disco ni red")
+revision, recuperada = f._cargar_pendientes()
+check(recuperada == f._pendientes and revision == f._revision_cola,
+      "recupera la cola desde disco al reiniciar")
+with open("alertas.tmp", "w") as archivo:
+    archivo.write("[")
+check(f._cargar_pendientes() == (revision, recuperada),
+      "una escritura interrumpida conserva la cola anterior")
+network.WLAN.conectado = True
+reintentar()
+check(f._cargar_pendientes()[1] == [],
+      "al confirmar el envio, el reinicio no restaura el aviso")
 print("\nRESULTADO: {} OK, {} fallas".format(ok,fallas))
 sys.exit(1 if fallas else 0)

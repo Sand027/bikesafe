@@ -14,3 +14,8 @@ firmware/camara/config.py
 # Clave para firmar los mensajes MQTT (servidor) y archivos que crea la placa
 servidor/clave_mqtt.txt
 contador.txt
+
+# Cola de alertas generada por el firmware de cámara
+alertas_0.json
+alertas_1.json
+alertas.tmp

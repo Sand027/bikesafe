@@ -4,11 +4,11 @@ El firmware de MicroPython se prueba en Python normal con **módulos de mentira*
 
 | Archivo | Qué prueba | Resultado |
 |---|---|---|
-| `test_esp32.py` | Máquina de estados, reed, IA, firma HMAC, repetición, lazo, inclinación, presencia, Buscar, LED RGB, reinicio | 66 / 66 |
-| `test_cam.py` | Bot (botones, confirmación, extraños), fotos, MQTT con reconexión, alertas sin internet | 27 / 27 |
+| `test_esp32.py` | Máquina de estados, reed, IA, firma HMAC, repetición, lazo, inclinación, presencia, Buscar, LED RGB, reinicio | 68 / 86 |
+| `test_cam.py` | Bot (botones, confirmación, extraños), fotos, MQTT con reconexión, alertas sin internet | 30 / 30 |
 | `test_telegram.py` | Peticiones HTTP a Telegram y lectura de `getUpdates` | OK |
-| `test_servidor.py` | Publicación MQTT, caducidad, duplicados y actualización del estado sin servicios externos | 6 / 6 |
-| `test_e2e.py` | **Punta a punta con un broker MQTT real**: ESP32 ↔ UART ↔ Freenove → broker → servidor con YOLO → resultado firmado → la ESP32 decide; también los comandos del dashboard | 19 / 19 |
+| `test_servidor.py` | Publicación MQTT, caducidad, duplicados y actualización del estado sin servicios externos | 8 / 8 |
+| `test_e2e.py` | **Punta a punta con un broker MQTT real**: ESP32 ↔ UART ↔ Freenove → broker → servidor con YOLO → resultado firmado → la ESP32 decide; también los comandos del dashboard | 20 / 20 |
 
 ```bash
 cd pruebas_pc

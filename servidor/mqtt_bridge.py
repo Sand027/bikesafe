@@ -36,6 +36,7 @@ import os
 import sys
 import threading
 import time
+from uuid import uuid4
 from datetime import datetime, timezone
 
 import cv2
@@ -56,6 +57,8 @@ T_TODO = "bikesafe/#"
 T_FRAME = "bikesafe/cam/frame"
 T_INFO = "bikesafe/cam/info"
 T_CMD = "bikesafe/cmd"
+T_ACK = "bikesafe/cmd_ack"
+ACK_VIGENCIA_S = 30
 T_IA = "bikesafe/ia/resultado"
 T_CONEXION = "bikesafe/conexion"
 
@@ -101,6 +104,8 @@ class Servidor:
         self._ultimo_estado_panel = None
         self._contador = 0
         self._turno = threading.Lock()
+        self._turno_ack = threading.Lock()
+        self._esperando_ack = {}
         self._vistos = set()                     # comandos ya atendidos
         self.cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                                    client_id="bikesafe13-servidor-{}".format(
@@ -148,6 +153,9 @@ class Servidor:
 
     # ---------- sensores, eventos y estado ----------
     def procesar_texto(self, topico, texto):
+        if topico == T_ACK:
+            self.procesar_confirmacion(texto)
+            return
         if topico.endswith("/cmd") or topico == T_IA:
             return                                  # son nuestros propios mensajes
         if topico != "bikesafe/sensores" and not topico.startswith("bikesafe/sensor/"):
@@ -229,6 +237,30 @@ class Servidor:
                                      "ultima_confianza": round(res.confianza, 3)})
 
     # ---------- comandos del dashboard (Firestore en tiempo real) ----------
+    def procesar_confirmacion(self, mensaje):
+        if not cfg.MQTT_CLAVE:
+            return
+        texto, _ = firma.verificar(cfg.MQTT_CLAVE, mensaje, 0)
+        if texto is None:
+            return
+        solicitud, _, resultado = texto.partition("|")
+        notas = {
+            "ejecutado": "El firmware procesó la orden.",
+            "solicitado": "La ESP32 pidió la foto. Consulta Telegram para ver la entrega.",
+            "rechazado": "La ESP32 rechazó la orden.",
+            "fallido": "La ESP32 reportó un error de ejecución.",
+        }
+        if resultado not in notas:
+            return
+        with self._turno_ack:
+            pendiente = self._esperando_ack.get(solicitud)
+            if pendiente is None:
+                return
+            doc_id, vence = pendiente
+            if time.monotonic() <= vence:
+                self.nube.marcar_comando(doc_id, resultado, notas[resultado])
+            self._esperando_ack.pop(solicitud, None)
+
     def al_llegar_comando(self, doc_id, datos):
         if doc_id in self._vistos or datos.get("estado") != "pendiente":
             return
@@ -248,17 +280,28 @@ class Servidor:
                                          "llego {:.0f} s tarde".format(edad))
                 return
         topico, texto = COMANDOS[cmd]
-        try:
-            aceptado = self.publicar_firmado(topico, texto)
-        except (OSError, RuntimeError, ValueError) as error:
-            print("[mqtt] No se pudo publicar el comando:", error)
-            aceptado = False
-        if not aceptado:
-            self.nube.marcar_comando(doc_id, "fallido", "MQTT no aceptó el envío")
-            return
-        print("[{}] Dashboard ({}) pide '{}' -> {}".format(hora(), quien, cmd,
-                                                         topico))
-        self.nube.marcar_comando(doc_id, "enviado", "Aceptado por el cliente MQTT. Sin confirmación de la placa.")
+        solicitud = None
+        if cfg.MQTT_CLAVE and cfg.CONFIRMAR_COMANDOS:
+            solicitud = uuid4().hex
+            if topico != T_CMD:
+                texto = topico.split("/")[1] + ":" + texto
+            topico, texto = T_CMD, "confirmar|{}|{}".format(solicitud, texto)
+        with self._turno_ack:
+            ahora = time.monotonic()
+            self._esperando_ack = {k: v for k, v in self._esperando_ack.items() if v[1] >= ahora}
+            try:
+                aceptado = self.publicar_firmado(topico, texto)
+            except (OSError, RuntimeError, ValueError) as error:
+                print("[mqtt] No se pudo publicar el comando:", error)
+                aceptado = False
+            if not aceptado:
+                self.nube.marcar_comando(doc_id, "fallido", "MQTT no aceptó el envío")
+                return
+            nota = "Aceptado por MQTT. Sin confirmación de la placa."
+            self.nube.marcar_comando(doc_id, "enviado", nota)
+            if solicitud:
+                self._esperando_ack[solicitud] = (doc_id, ahora + ACK_VIGENCIA_S)
+        print("[{}] Dashboard ({}) pide '{}' -> {}".format(hora(), quien, cmd, topico))
         self.nube.guardar_evento("comando", cmd, "dashboard: " + quien,
                                  self.lectura["estado"])
 

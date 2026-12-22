@@ -56,7 +56,7 @@ La caja se sujeta al cuadro con una **abrazadera sin fin (tipo gusano) de acero 
 
 ### ¿Qué pasa si se apaga la laptop?
 
-Nada grave. La alarma, la sirena, el RFID, las fotos y el bot de Telegram viven en las **dos placas**. Sin laptop solo se pierde la confirmación de la IA y el historial en Firebase. Si se cae el internet, BikeSafe sigue vigilando y sonando, y la cámara intenta reenviar las alertas pendientes al reconectar. La cola es limitada y se pierde al reiniciar.
+Nada grave. La alarma, la sirena, el RFID, las fotos y el bot de Telegram viven en las **dos placas**. Sin laptop solo se pierde la confirmación de la IA y el historial en Firebase. Si se cae el internet, BikeSafe sigue vigilando y sonando, y la cámara intenta reenviar las alertas pendientes al reconectar. La cola se recupera al reiniciar. Por defecto conserva hasta cinco alertas. Si el archivo de foto ya no está disponible, reenvía el texto. Si la placa se apaga después de que Telegram acepta el aviso y antes de actualizar la cola, puede llegar un aviso repetido.
 
 ### Tópicos MQTT
 
@@ -193,6 +193,10 @@ python servidor/mqtt_bridge.py          # IA + Firebase + escucha de comandos
 python -m http.server 8000 --bind 127.0.0.1 --directory interfaz     # dashboard en http://localhost:8000
 ```
 En otra terminal, desde `servidor/` y sin placas: `python simular_placas.py ../media/ia-deteccion-persona.jpg`. Con `?demo=1`, el dashboard muestra datos de ejemplo.
+
+### Actualizar un montaje existente
+
+Actualiza el firmware de ambas placas y el servidor para usar la cola persistente y la confirmación de comandos. Si conservas temporalmente el firmware anterior de la ESP32 principal, pon `CONFIRMAR_COMANDOS = False` en `servidor/config.py`. El servidor volverá a usar el formato anterior y el panel mostrará el envío por MQTT sin confirmación de ejecución. Conserva la configuración particular de las placas.
 
 ### Librerías ESP32 (MicroPython — corren en la placa)
 
@@ -332,7 +336,7 @@ Solo obedece al `TELEGRAM_CHAT_ID` del dueño, y si un extraño le escribe, **le
 
 Cloud Firestore en **las dos direcciones**:
 - **Guarda:** el servidor escribe lecturas, alertas, eventos, decisiones de la IA y el estado actual.
-- **Comandos.** El panel recibe los cambios de Firestore. El servidor marca cada orden como enviada, fallida, caducada o rechazada. «Enviada» indica que el cliente MQTT aceptó la publicación. Comprueba el estado de la placa para saber si se ejecutó.
+- **Comandos.** El panel recibe los cambios de Firestore. El servidor marca cada orden como enviada, fallida, caducada o rechazada. «Enviada» indica que el cliente MQTT aceptó la publicación. La ESP32 responde al procesar el comando y el panel lo muestra como ejecutado, rechazado, fallido o solicitado para las fotos. Si no llega una respuesta en 30 segundos, queda como enviado. La respuesta confirma el procesamiento del firmware. El estado del panel muestra los valores reportados por la placa.
 
 ```
 proyectos/bikesafe/
@@ -399,7 +403,7 @@ En la primera versión el equipo compró un **RC522** para armar y desarmar con 
 
 ### Cómo lo probamos
 
-Antes de cargarlo a las placas, el firmware se probó en una **simulación** con módulos `machine`, `network`, `umqtt`, `mfrc522` y `cryptolib` de mentira y un reloj virtual: **65 pruebas** de la ESP32 (RFID del dueño y ajenas, tapa, obturador, firma, alarma de 2 niveles) y **27** de la Freenove (bot, cifrado de fotos). Después hubo una prueba **de punta a punta** con un broker MQTT real: ESP32 simulada ↔ UART ↔ Freenove simulada → broker (foto cifrada) → servidor que la descifra y la pasa por YOLO → resultado firmado → la ESP32 decide → Telegram. Fueron **19 pruebas**, incluidos los comandos del dashboard, la firma, la repetición y la caducidad. Detalle en [pruebas_pc/LEEME.md](../pruebas_pc/LEEME.md).
+Antes de cargarlo a las placas, el firmware se probó en una **simulación** con módulos `machine`, `network`, `umqtt`, `mfrc522` y `cryptolib` de mentira y un reloj virtual: **66 pruebas** de la ESP32 (RFID del dueño y ajenas, tapa, obturador, firma, alarma de 2 niveles) y **30** de la Freenove (bot, cifrado de fotos). Después hubo una prueba **de punta a punta** con un broker MQTT real: ESP32 simulada ↔ UART ↔ Freenove simulada → broker (foto cifrada) → servidor que la descifra y la pasa por YOLO → resultado firmado → la ESP32 decide → Telegram. Fueron **20 pruebas**, incluidos los comandos del dashboard, la firma, la repetición y la caducidad. Detalle en [pruebas_pc/LEEME.md](../pruebas_pc/LEEME.md).
 
 ---
 

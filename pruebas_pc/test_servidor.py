@@ -19,6 +19,8 @@ class Comandos(unittest.TestCase):
         self.s.lectura = {"estado": "VIGILANDO"}
         self.s._vistos = set()
         self.s._turno = threading.Lock()
+        self.s._turno_ack = threading.Lock()
+        self.s._esperando_ack = {}
         self.s._contador = 0
         self.cmd = dict(cmd="foto", estado="pendiente", creado=datetime.now(timezone.utc))
 
@@ -39,6 +41,27 @@ class Comandos(unittest.TestCase):
             self.s.al_llegar_comando("a", self.cmd)
         self.s.cliente.publish.assert_called_once()
         self.assertEqual(self.s.nube.marcar_comando.call_args.args[1], "enviado")
+
+    def test_confirmacion_vinculada_a_la_solicitud(self):
+        with patch.object(bridge.cfg, "MQTT_CLAVE", "clave-ficticia-local"):
+            self.s.cliente.publish.return_value.rc = bridge.mqtt.MQTT_ERR_SUCCESS
+            self.s.al_llegar_comando("doc", self.cmd)
+            token = next(iter(self.s._esperando_ack))
+            msg = bridge.firma.firmar(bridge.cfg.MQTT_CLAVE, token + "|solicitado", 1)
+            self.s.procesar_confirmacion(msg)
+            self.assertEqual(self.s.nube.marcar_comando.call_args.args[:2], ("doc", "solicitado"))
+            self.s.procesar_confirmacion(msg)
+            self.assertEqual(self.s.nube.marcar_comando.call_count, 2)
+
+    def test_confirmacion_caducada_mantiene_envio_sin_confirmar(self):
+        with patch.object(bridge.cfg, "MQTT_CLAVE", "clave-ficticia-local"):
+            self.s.cliente.publish.return_value.rc = bridge.mqtt.MQTT_ERR_SUCCESS
+            self.s.al_llegar_comando("doc", self.cmd)
+            token = next(iter(self.s._esperando_ack))
+            msg = bridge.firma.firmar(bridge.cfg.MQTT_CLAVE, token + "|ejecutado", 1)
+            with patch.object(bridge.time, "monotonic", return_value=self.s._esperando_ack[token][1] + 1):
+                self.s.procesar_confirmacion(msg)
+            self.assertEqual(self.s.nube.marcar_comando.call_count, 1)
 
     def test_caducado(self):
         self.cmd["creado"] -= timedelta(seconds=bridge.cfg.COMANDO_CADUCA_S + 1)

@@ -50,6 +50,7 @@ except ImportError:
 T_ESTADO = b"bikesafe/estado"
 T_CONEXION = b"bikesafe/conexion"
 T_CMD = b"bikesafe/cmd"
+T_ACK = b"bikesafe/cmd_ack"
 T_CMD_ACTUADOR = b"bikesafe/+/cmd"   # servo, buzzer y led
 T_IA = b"bikesafe/ia/resultado"
 
@@ -165,6 +166,12 @@ class Red:
                 self._entrada.append(("ia", texto))
                 return
             texto = texto.lower()
+            if topico == T_CMD and texto.startswith("confirmar|"):
+                _, solicitud, comando = texto.split("|", 2)
+                if self._clave and len(solicitud) == 32 and all(
+                        c in "0123456789abcdef" for c in solicitud):
+                    self._entrada.append(("cmd_confirmado", (solicitud, comando)))
+                return
             if topico != T_CMD:
                 partes = topico.decode().split("/")
                 if len(partes) != 3 or partes[2] != "cmd":
@@ -250,6 +257,11 @@ class Red:
             self._cliente.publish(topico, texto, retener)
         except OSError:
             self._cliente = None
+
+    def confirmar(self, solicitud, resultado):
+        if self._clave:
+            # La solicitud es de un solo uso y la verifica el servidor.
+            self.publicar(T_ACK, firma.firmar(self._clave, solicitud + "|" + resultado, 1))
 
     def siguiente(self):
         """Siguiente mensaje recibido: ("cmd", "desarmar"),

@@ -1,12 +1,14 @@
+<img src="demo/bikesafe.png" width="76" height="76" alt="">
+
 # BikeSafe
 
 Alarma para bicicletas con dos placas ESP32. Si alguien mueve la bici, el sistema distingue un toque aislado de varios movimientos seguidos. Puede activar la sirena y enviar una fotografía por Telegram.
 
 [![Bicicleta con la alarma instalada, aviso en el teléfono y desarmado con tarjeta RFID](media/bikesafe.webp)](https://youtu.be/apiuT5FEq6o)
 
-[Ver la demostración completa](https://youtu.be/apiuT5FEq6o) · [Consultar el circuito](docs/TECNICA.md#hardware) · [Descargar la carcasa 3D](hardware/carcasa-3d/)
+**[Abrir la demo interactiva](https://sand027.github.io/bikesafe/)** · [Ver el video completo](https://youtu.be/apiuT5FEq6o) · [Consultar el circuito](docs/TECNICA.md#hardware) · [Descargar la carcasa 3D](hardware/carcasa-3d/)
 
-## Prueba el panel sin placas
+## Ejecuta el panel en tu equipo
 
 Desde la raíz del repositorio, con Python 3 instalado, inicia un servidor local.
 
@@ -27,7 +29,7 @@ La ESP32 principal lee los sensores, reconoce tarjetas RFID y controla la sirena
 
 | Si falta… | Qué cambia |
 | --- | --- |
-| Internet | La alarma local sigue activa. La cámara reintenta los avisos pendientes al reconectar. La cola tiene capacidad limitada y se pierde al reiniciar. |
+| Internet | La alarma local sigue activa. La cámara reintenta los avisos pendientes al reconectar. La cola se guarda en la cámara y se recupera al reiniciar. Su capacidad es limitada. |
 | Servidor Python | Se detienen la detección de personas con YOLOv5, la sincronización con Firestore y los comandos desde el panel. |
 | Energía | El dispositivo deja de vigilar. La caja se monta en el cuadro y la bicicleta necesita su propio candado. |
 
@@ -42,7 +44,7 @@ La ESP32 principal lee los sensores, reconoce tarjetas RFID y controla la sirena
 | Detección y registro | [Servidor Python](servidor/) · [Panel web](interfaz/) |
 | Instalación | [Guía técnica](docs/TECNICA.md#cómo-ejecutar-el-sistema-completo) · [Pruebas sin placas](pruebas_pc/LEEME.md) |
 
-El panel distingue entre un comando aceptado por el cliente MQTT y un envío fallido. Comprueba el estado de la placa para verificar que ejecutó la orden.
+El panel muestra cuándo MQTT acepta la orden y cuándo la ESP32 confirma que la procesó. Para una foto, la confirmación indica que la ESP32 hizo la solicitud a la cámara. La entrega se consulta en Telegram.
 
 ## Equipo
 

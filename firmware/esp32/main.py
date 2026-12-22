@@ -493,6 +493,29 @@ class BikeSafe:
             return None
         return self._comando_actuador(comando)
 
+    def _comando_mqtt(self, texto, solicitud=None):
+        if texto == "desarmar" and not (
+                _cfg("PERMITIR_DESARMAR_POR_MQTT", True) and _cfg("MQTT_CLAVE", "")):
+            print("Desarmar por MQTT deshabilitado o sin clave")
+            resultado = "rechazado"
+        elif solicitud and texto not in (
+                "armar", "desarmar", "silenciar", "foto", "buscar", "buzzer:pitido", "led:morado"):
+            resultado = "rechazado"
+        elif solicitud and ((texto == "foto" and not self.camara) or
+                            (texto == "buscar" and self.estado == ALARMA)):
+            resultado = "rechazado"
+        else:
+            try:
+                self.ejecutar(texto, "dashboard")
+                resultado = "solicitado" if texto == "foto" else "ejecutado"
+            except Exception as error:
+                if not solicitud:
+                    raise
+                print("Error al ejecutar comando:", error)
+                resultado = "fallido"
+        if solicitud:
+            self.red.confirmar(solicitud, resultado)
+
     def _comando_actuador(self, comando):
         """Ordenes directas a un actuador (topicos de la Tabla HAL)."""
         if comando == "servo:tapar":
@@ -762,12 +785,11 @@ class BikeSafe:
             tipo, texto = mensaje
             if tipo == "ia":
                 self._resultado_ia(texto, ahora)
-            elif texto == "desarmar" and not (
-                    _cfg("PERMITIR_DESARMAR_POR_MQTT", True)
-                    and _cfg("MQTT_CLAVE", "")):
-                print("Desarmar por MQTT no permitido (falta MQTT_CLAVE)")
+            elif tipo == "cmd_confirmado":
+                solicitud, comando = texto
+                self._comando_mqtt(comando, solicitud)
             else:
-                self.ejecutar(texto, "dashboard")
+                self._comando_mqtt(texto)
         if self._toca("publicar", ahora, cfg.PERIODO_PUBLICAR_MS):
             self._publicar_sensores()
 

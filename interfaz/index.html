@@ -217,7 +217,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const LEDS = { verde: [1, 0], azul: [1, 0], cian: [1, 0], rojo: [0, 1], morado: [0, 1], amarillo: [1, 1], blanco: [1, 1], apagado: [0, 0] };
 const TIPO = { estado: "Estado", comando: "Comando", conexion: "Conexión", tapa: "Tapa", rfid: "RFID", lazo: "Cable" };
 const NOMBRE_CMD = { armar: "Armar", desarmar: "Desarmar", foto: "Fotografía", silenciar: "Silenciar", buscar: "Localizar", pitido: "Prueba buzzer", led_prueba: "Prueba LED" };
-const CLASE_CMD = { enviado: "ok", fallido: "mal", pendiente: "aviso", caducado: "mal", rechazado: "mal" };
+const CLASE_CMD = { enviado: "aviso", ejecutado: "ok", solicitado: "aviso", fallido: "mal", pendiente: "aviso", caducado: "mal", rechazado: "mal" };
 
 const grafica = !window.Chart ? null : new Chart($("grafica"), {
   type: "line",
@@ -372,7 +372,7 @@ function demo() {
     const c = { cmd, nombre: "Demostración", estado: "pendiente", creado: new Date() };
     comandos.unshift(c); comandos.splice(6); pintarComandos(comandos);
     setTimeout(() => {
-      c.estado = "enviado"; pintarComandos(comandos.slice(0, 6));
+      c.estado = "ejecutado"; pintarComandos(comandos.slice(0, 6));
       if (cmd === "desarmar") Object.assign(estado, { estado: "DESARMADO", luz: "verde", obturador: "TAPADA" });
       if (cmd === "armar") Object.assign(estado, { estado: "VIGILANDO", luz: "verde", obturador: "DESTAPADA" });
       if (cmd === "silenciar" && estado.estado === "ALARMA") {

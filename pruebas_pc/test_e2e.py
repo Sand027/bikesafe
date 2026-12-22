@@ -109,6 +109,8 @@ srv.al_llegar_comando("doc2",{"cmd":"desarmar","estado":"pendiente","creado":dat
 esperar(lambda: app.estado=="DESARMADO")
 check(app.estado=="DESARMADO" and app.obturador.tapado,"DESARMADO desde el dashboard y camara tapada")
 check(("doc2","enviado") in marcas,"el servidor marca el comando como enviado")
+check(esperar(lambda: ("doc2", "ejecutado") in marcas),
+      "la ESP32 confirma que se proceso el desarmado")
 srv.al_llegar_comando("doc2",{"cmd":"desarmar","estado":"pendiente","nombre":"Oscar"})
 check(marcas.count(("doc2","enviado"))==1,"no repite un comando ya atendido")
 from datetime import timedelta
