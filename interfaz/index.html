@@ -142,7 +142,7 @@ carpeta y abrir http://localhost:8000). Con ?demo=1 muestra datos de ejemplo.
       </svg>
       <div>
         <h1>BikeSafe · Panel de monitoreo</h1>
-        <p>Sistema de vigilancia y alarma para bicicletas · Equipo 13 · Sistemas Programables · TecNM Campus León</p>
+        <p>Sistema de vigilancia y alarma para bicicletas · TecNM León</p>
       </div>
     </div>
     <div class="indicadores">
@@ -155,6 +155,13 @@ carpeta y abrir http://localhost:8000). Con ?demo=1 muestra datos de ejemplo.
 </header>
 
 <main>
+  <section id="escenario" class="card" style="grid-column:1/-1" hidden>
+    <h2>Prueba la alarma</h2>
+    <div class="botones" style="display:flex;align-items:center;flex-wrap:wrap">
+    <button id="simular" class="primario">Simular movimiento repetido</button>
+    <span id="guia" role="status">Prueba con datos locales. No se envían avisos ni comandos reales.</span>
+    </div>
+  </section>
   <div id="aviso"></div>
 
   <section class="card s3"><h2><span class="num">01</span><svg class="ic"><use href="#i-estado"/></svg>Estado del sistema</h2>
@@ -182,7 +189,9 @@ carpeta y abrir http://localhost:8000). Con ?demo=1 muestra datos de ejemplo.
     <p class="nota">Cada acción crea un documento en Firestore. El servidor lo recibe en tiempo real, lo firma (HMAC-SHA256) y lo publica a la ESP32, que decide y notifica por Telegram.</p>
     <div class="scroll" style="max-height:190px"><table><thead><tr><th>Hora</th><th>Comando</th><th>Usuario</th><th>Estado</th></tr></thead><tbody id="comandos"><tr><td colspan="4" class="vacio">Sin comandos</td></tr></tbody></table></div>
   </section>
-  <section class="card s7"><h2><span class="num">06</span><svg class="ic"><use href="#i-grafica"/></svg>Histórico de sensores</h2><canvas id="grafica" height="170"></canvas></section>
+  <section class="card s7"><h2><span class="num">06</span><svg class="ic"><use href="#i-grafica"/></svg>Histórico de sensores</h2><canvas id="grafica" height="170"></canvas>
+    <div id="sinRed" hidden><table><thead><tr><th>Hora</th><th>cm</th><th>g</th><th>°</th></tr></thead><tbody id="muestras"></tbody></table></div>
+  </section>
 
   <section class="card s5"><h2><span class="num">07</span><svg class="ic"><use href="#i-alerta"/></svg>Alertas recientes</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Nivel</th><th>Descripción</th></tr></thead><tbody id="alertas"><tr><td colspan="3" class="vacio">Sin alertas</td></tr></tbody></table></div></section>
   <section class="card s7"><h2><span class="num">08</span><svg class="ic"><use href="#i-lista"/></svg>Bitácora de eventos</h2><div class="scroll"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Origen</th></tr></thead><tbody id="eventos"><tr><td colspan="4" class="vacio">Sin eventos</td></tr></tbody></table></div></section>
@@ -208,7 +217,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const LEDS = { verde: [1, 0], azul: [1, 0], cian: [1, 0], rojo: [0, 1], morado: [0, 1], amarillo: [1, 1], blanco: [1, 1], apagado: [0, 0] };
 const TIPO = { estado: "Estado", comando: "Comando", conexion: "Conexión", tapa: "Tapa", rfid: "RFID", lazo: "Cable" };
 const NOMBRE_CMD = { armar: "Armar", desarmar: "Desarmar", foto: "Fotografía", silenciar: "Silenciar", buscar: "Localizar", pitido: "Prueba buzzer", led_prueba: "Prueba LED" };
-const CLASE_CMD = { enviado: "ok", pendiente: "aviso", caducado: "mal", rechazado: "mal" };
+const CLASE_CMD = { enviado: "ok", fallido: "mal", pendiente: "aviso", caducado: "mal", rechazado: "mal" };
 
 const grafica = !window.Chart ? null : new Chart($("grafica"), {
   type: "line",
@@ -226,7 +235,7 @@ const grafica = !window.Chart ? null : new Chart($("grafica"), {
 });
 
 // ---------- pintar ----------
-let ultimoDato = null, conexionPlaca = null;
+let enDemo = false, ultimoDato = null, conexionPlaca = null;
 function indicador(el, texto, clase) { el.textContent = texto; el.className = "ind " + clase; }
 function pintarEstado(e) {
   $("estado").textContent = e.estado || "—";
@@ -245,12 +254,14 @@ function pintarEstado(e) {
   $("ultima_alerta").textContent = e.ultima_alerta || "sin alertas";
   $("actualizado").textContent = "Actualizado a las " + hora(e.actualizado);
   conexionPlaca = e.conexion || null;
-  indicador($("servidor"), "Servidor IA: " + (e.servidor === "online" ? "en línea" : e.servidor === "offline" ? "fuera de línea" : "—"),
+  if (enDemo) indicador($("servidor"), "Servidor simulado", "neutro");
+  else indicador($("servidor"), "Servidor IA: " + (e.servidor === "online" ? "en línea" : e.servidor === "offline" ? "fuera de línea" : "—"),
             e.servidor === "online" ? "bien" : e.servidor === "offline" ? "mal" : "neutro");
   pintarPlaca();
 }
 function pintarPlaca() {          // se llama cada segundo
   const p = $("placa");
+  if (enDemo) return indicador(p, "ESP32 simulada", "neutro");
   if (conexionPlaca === "offline") return indicador(p, "ESP32: desconectada", "mal");
   if (!ultimoDato) return indicador(p, "ESP32: sin datos", "neutro");
   const s = Math.round((Date.now() - ultimoDato.getTime()) / 1000);
@@ -260,7 +271,13 @@ function pintarPlaca() {          // se llama cada segundo
 setInterval(pintarPlaca, 1000);
 function pintarLecturas(lista) {          // lista: de la mas vieja a la mas nueva
   if (lista.length) ultimoDato = lista[lista.length - 1].ts;
-  if (!grafica) return;                   // sin internet no carga Chart.js
+  if (!grafica) {
+    $("grafica").hidden = true;
+    $("sinRed").hidden = false;
+    $("muestras").innerHTML = lista.slice(-4).reverse().map(l =>
+      `<tr><td>${hora(l.ts)}</td><td>${fmt(l.distancia)}</td><td>${fmt(l.movimiento, 2)}</td><td>${fmt(l.inclinacion)}</td></tr>`).join("");
+    return;
+  }
   grafica.data.labels = lista.map((l) => hora(l.ts));
   grafica.data.datasets[0].data = lista.map((l) => l.distancia);
   grafica.data.datasets[1].data = lista.map((l) => l.movimiento);
@@ -311,6 +328,8 @@ botonesActivos(false);
 // Foto real de su camara (GC0308) ya analizada por servidor/ia/detector.py
 const FOTO_DEMO = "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";
 function demo() {
+  enDemo = true;
+  document.querySelector(".nota").textContent = "En esta prueba los botones registran comandos locales. Armar, Silenciar y Desarmar cambian el estado simulado.";
   indicador($("conexion"), "Modo demostración", "neutro");
   const ahora = Date.now(), ts = (s) => new Date(ahora - s * 1000);
   const lect = Array.from({ length: 30 }, (_, i) => ({ ts: ts((30 - i) * 5),
@@ -319,8 +338,9 @@ function demo() {
   const estado = { estado: "VIGILANDO", luz: "verde", obturador: "DESTAPADA", tapa: "CERRADA", distancia: 28.4, movimiento: 0.03, inclinacion: 1.2, ultima_ia: "persona",
                    ultima_confianza: 0.63, ultima_alerta: "IA: persona junto a la bici (63%)", actualizado: new Date(), conexion: "online", servidor: "online" };
   pintarEstado(estado);
-  pintarAlertas([{ ts: ts(5), texto: "IA: persona junto a la bici (63%)" }, { ts: ts(9), texto: "PRESENCIA: Alguien a 28 cm" },
-                 { ts: ts(40), texto: "AVISO: Movimiento (1 de 4)" }, { ts: ts(300), texto: "ROBO: Abrieron la caja de BikeSafe" }]);
+  const alertas = [{ ts: ts(5), texto: "IA: persona junto a la bici (63%)" }, { ts: ts(9), texto: "PRESENCIA: Alguien a 28 cm" },
+                 { ts: ts(40), texto: "AVISO: Movimiento (1 de 4)" }, { ts: ts(300), texto: "ROBO: Abrieron la caja de BikeSafe" }];
+  pintarAlertas(alertas);
   const eventos = [{ ts: ts(60), tipo: "estado", detalle: "DESARMADO -> VIGILANDO", origen: "tarjeta" }, { ts: ts(90), tipo: "rfid", detalle: "tarjeta desconocida A3931A1C", origen: "" },
                    { ts: ts(120), tipo: "conexion", detalle: "ESP32 online", origen: "broker" }];
   pintarEventos(eventos);
@@ -328,15 +348,42 @@ function demo() {
   pintarComandos(comandos);
   pintarFotos([{ deteccion: "persona", personas: 1, confianza: 0.63, nivel: "PRESENCIA", motivo: "Alguien a 28 cm", modelo: "yolov5s-coco", ts: ts(5), imagen: FOTO_DEMO },
                { deteccion: "sin_persona", personas: 0, confianza: 0.0, nivel: "AVISO", motivo: "Movimiento (1 de 4)", modelo: "yolov5s-coco", ts: ts(40) }]);
+  $("escenario").hidden = false;
+  $("simular").onclick = () => {
+    if (estado.estado !== "VIGILANDO") return;
+    const ts = new Date();
+    Object.assign(estado, { estado: "ALARMA", luz: "rojo", movimiento: 0.62,
+      ultima_alerta: "ROBO: Movimiento repetido", actualizado: ts });
+    alertas.unshift({ ts, texto: estado.ultima_alerta });
+    eventos.unshift({ ts, tipo: "estado", detalle: "VIGILANDO → ALARMA", origen: "Simulación" });
+    lect.push({ ts, distancia: estado.distancia, movimiento: estado.movimiento, inclinacion: estado.inclinacion });
+    lect.shift();
+    alertas.splice(15);
+    eventos.splice(20);
+    pintarLecturas(lect);
+    pintarAlertas(alertas.slice(0, 15));
+    pintarEventos(eventos.slice(0, 20));
+    pintarEstado(estado);
+    $("simular").disabled = true;
+    $("guia").textContent = "Pulsa Silenciar para seguir vigilando o Desarmar para cerrar la cámara.";
+  };
   botonesActivos(true);
   enviar = (cmd) => {                     // simula servidor + ESP32
     const c = { cmd, nombre: "Demostración", estado: "pendiente", creado: new Date() };
-    comandos.unshift(c); pintarComandos(comandos.slice(0, 6));
+    comandos.unshift(c); comandos.splice(6); pintarComandos(comandos);
     setTimeout(() => {
       c.estado = "enviado"; pintarComandos(comandos.slice(0, 6));
       if (cmd === "desarmar") Object.assign(estado, { estado: "DESARMADO", luz: "verde", obturador: "TAPADA" });
       if (cmd === "armar") Object.assign(estado, { estado: "VIGILANDO", luz: "verde", obturador: "DESTAPADA" });
-      eventos.unshift({ ts: new Date(), tipo: "comando", detalle: cmd, origen: "dashboard: Demostración" }); pintarEventos(eventos);
+      if (cmd === "silenciar" && estado.estado === "ALARMA") {
+        Object.assign(estado, { estado: "VIGILANDO", luz: "verde" });
+      }
+      if (estado.estado !== "ALARMA") {
+        estado.movimiento = 0.03;
+        $("simular").disabled = estado.estado !== "VIGILANDO";
+        $("guia").textContent = $("simular").disabled ? "Pulsa Armar para repetir la prueba." : "Vigilancia activa. Puedes repetir la prueba.";
+      }
+      eventos.unshift({ ts: new Date(), tipo: "comando", detalle: cmd, origen: "dashboard: Demostración" }); eventos.splice(20); pintarEventos(eventos);
       estado.actualizado = new Date(); pintarEstado(estado);
     }, 700);
   };
